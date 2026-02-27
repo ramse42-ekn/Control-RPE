@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SilverHealth - Control por Grupos</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .modal { display: none; }
+        .modal.active { display: flex; }
+        input[type=range] { accent-color: #2563eb; cursor: pointer; }
+        
+        .scale-legend {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            margin-top: 4px;
+        }
+        textarea::-webkit-scrollbar { width: 6px; }
+        textarea::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+
+    <div class="flex">
+        <!-- Sidebar -->
+        <aside class="w-64 bg-slate-900 text-white min-h-screen p-4 flex flex-col fixed left-0 top-0 z-40">
+            <div class="flex items-center gap-2 mb-8 px-2">
+                <i data-lucide="activity" class="text-blue-400 w-8 h-8"></i>
+                <h1 class="text-xl font-bold leading-tight">SilverHealth<br><span class="text-sm font-normal text-slate-400">Control Pro</span></h1>
+            </div>
+            
+            <nav class="space-y-2 flex-1 text-sm">
+                <button onclick="switchView('dashboard')" id="btn-dashboard" class="nav-btn w-full flex items-center gap-3 p-3 rounded-lg transition-colors bg-blue-600 font-medium">
+                    <i data-lucide="layout-dashboard" class="w-5 h-5"></i> Dashboard
+                </button>
+                <button onclick="switchView('groups')" id="btn-groups" class="nav-btn w-full flex items-center gap-3 p-3 rounded-lg transition-colors hover:bg-slate-800 font-medium">
+                    <i data-lucide="layers" class="w-5 h-5"></i> Gestionar Grupos
+                </button>
+                <button onclick="switchView('users')" id="btn-users" class="nav-btn w-full flex items-center gap-3 p-3 rounded-lg transition-colors hover:bg-slate-800 font-medium">
+                    <i data-lucide="users" class="w-5 h-5"></i> Listado de Alumnos
+                </button>
+                <button onclick="switchView('sessions')" id="btn-sessions" class="nav-btn w-full flex items-center gap-3 p-3 rounded-lg transition-colors hover:bg-slate-800 font-medium">
+                    <i data-lucide="clipboard-list" class="w-5 h-5"></i> Historial de Sesiones
+                </button>
+            </nav>
+
+            <div class="mt-auto p-4 bg-slate-800 rounded-xl border border-slate-700">
+                <p class="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-2">Filtro de Visualización</p>
+                <select id="global-group-filter" onchange="renderData()" class="w-full bg-slate-900 border border-slate-600 rounded p-2 text-xs text-white focus:outline-none focus:border-blue-500">
+                    <option value="all">Ver Todos los Grupos</option>
+                </select>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1 ml-64 p-8">
+            <header class="flex justify-between items-center mb-8">
+                <div>
+                    <h2 id="view-title" class="text-2xl font-bold text-slate-800">Panel de Control</h2>
+                    <p class="text-slate-500 text-sm">Gestión de fatiga y bienestar por grupos.</p>
+                </div>
+                <div class="text-right">
+                    <p id="current-date" class="text-sm font-medium text-slate-800 font-mono"></p>
+                    <button onclick="openSessionModal()" class="mt-2 bg-green-600 text-white px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 hover:bg-green-700 shadow-md">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i> NUEVA CARGA RPE
+                    </button>
+                </div>
+            </header>
+
+            <!-- Dashboard View -->
+            <div id="view-dashboard" class="view-content space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                        <p class="text-xs text-slate-500 font-semibold uppercase">Alumnos Totales</p>
+                        <h3 id="stat-users" class="text-2xl font-bold mt-1">0</h3>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                        <p class="text-xs text-slate-500 font-semibold uppercase">Asistencia Promedio</p>
+                        <h3 id="stat-attendance" class="text-2xl font-bold mt-1 text-blue-600">0%</h3>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                        <p class="text-xs text-slate-500 font-semibold uppercase">Puntaje Bienestar</p>
+                        <h3 id="stat-wellbeing" class="text-2xl font-bold mt-1 text-green-600">0.0</h3>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100 border-l-4 border-l-red-500">
+                        <p class="text-xs text-slate-500 font-semibold uppercase">Alertas de Riesgo</p>
+                        <h3 id="stat-risk" class="text-2xl font-bold mt-1 text-red-600">0</h3>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                        <h4 class="font-bold mb-4">Tendencia de Carga Semanal</h4>
+                        <div class="h-64">
+                            <canvas id="chartComparison"></canvas>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                        <h4 class="font-bold mb-4 text-red-600 flex items-center gap-2">
+                            <i data-lucide="alert-triangle" class="w-5 h-5"></i> Alertas Críticas (Fatiga)
+                        </h4>
+                        <div id="risk-list" class="space-y-4 max-h-64 overflow-y-auto pr-2"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Groups View -->
+            <div id="view-groups" class="view-content hidden space-y-6">
+                 <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+                    <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                        <h2 class="font-bold text-lg text-slate-800">Grupos de Entrenamiento</h2>
+                        <button onclick="toggleModal('group-modal', true)" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2">
+                            <i data-lucide="plus-square" class="w-4 h-4"></i> Crear Grupo
+                        </button>
+                    </div>
+                    <div class="p-6 grid grid-cols-1 md:grid-cols-3 gap-6" id="groups-list"></div>
+                </div>
+            </div>
+
+            <!-- Users View -->
+            <div id="view-users" class="view-content hidden">
+                 <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+                    <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                        <h2 class="font-bold text-lg">Directorio de Alumnos</h2>
+                        <div class="flex gap-2">
+                            <button onclick="toggleModal('import-modal', true)" class="bg-slate-100 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 hover:bg-slate-200">
+                                <i data-lucide="upload-cloud" class="w-4 h-4"></i> Importar Masivo
+                            </button>
+                            <button onclick="toggleModal('user-modal', true)" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2">
+                                <i data-lucide="user-plus" class="w-4 h-4"></i> Nuevo Alumno
+                            </button>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50 text-slate-500 text-[10px] uppercase tracking-wider">
+                                <tr>
+                                    <th class="px-6 py-3">Nombre</th>
+                                    <th class="px-6 py-3">Grupo</th>
+                                    <th class="px-6 py-3 text-right">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="users-table-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sessions View -->
+            <div id="view-sessions" class="view-content hidden">
+                 <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+                    <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                        <h2 class="font-bold text-lg text-slate-800">Historial de Registros</h2>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-50 text-slate-500 text-[10px] uppercase tracking-wider">
+                                <tr>
+                                    <th class="px-6 py-3">Fecha</th>
+                                    <th class="px-6 py-3">Alumno</th>
+                                    <th class="px-6 py-3">Grupo</th>
+                                    <th class="px-6 py-3">Bienestar Prom.</th>
+                                    <th class="px-6 py-3 text-center">RPE</th>
+                                    <th class="px-6 py-3 text-right">Carga</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sessions-table-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- MODAL: Importación Masiva -->
+    <div id="import-modal" class="modal fixed inset-0 bg-black/60 items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full p-6">
+            <div class="flex justify-between items-start mb-4">
+                <div>
+                    <h3 class="text-xl font-bold">Importación Rápida</h3>
+                    <p class="text-xs text-slate-500">Formato: Nombre, Grupo</p>
+                </div>
+                <button onclick="toggleModal('import-modal', false)" class="text-slate-400 hover:text-slate-600"><i data-lucide="x"></i></button>
+            </div>
+            <textarea id="import-text" class="w-full h-48 border-2 border-slate-200 rounded-xl p-4 text-sm font-mono focus:border-blue-500 outline-none mb-4" placeholder="Juan Perez, Mañana&#10;Maria Lopez, Tarde"></textarea>
+            <div class="flex gap-3">
+                <button onclick="toggleModal('import-modal', false)" class="flex-1 bg-slate-100 text-slate-600 py-3 rounded-xl font-bold">Cancelar</button>
+                <button onclick="processImport()" class="flex-1 bg-blue-600 text-white py-3 rounded-xl font-bold">Importar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Registro Sesión (MEJORADO CON FILTRO DE GRUPO) -->
+    <div id="session-modal" class="modal fixed inset-0 bg-black/60 items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 overflow-y-auto max-h-[95vh]">
+            <div class="flex justify-between items-start mb-4">
+                <div>
+                    <h3 class="text-xl font-bold">Nueva Carga de Entrenamiento</h3>
+                    <p class="text-xs text-slate-500">Selecciona grupo y luego alumno.</p>
+                </div>
+                <button onclick="toggleModal('session-modal', false)" class="text-slate-400 hover:text-slate-600"><i data-lucide="x"></i></button>
+            </div>
+            
+            <form id="session-form" class="space-y-6">
+                <!-- Selectores de Identidad -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">1. Seleccionar Grupo</label>
+                        <select id="s-group-select" onchange="filterSessionUsersByGroup(this.value)" class="w-full border-2 border-white rounded-lg p-2 text-sm font-semibold shadow-sm focus:border-blue-500 outline-none">
+                            <option value="">Seleccione grupo...</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">2. Seleccionar Alumno</label>
+                        <select required id="s-user" class="w-full border-2 border-white rounded-lg p-2 text-sm font-semibold shadow-sm focus:border-blue-500 outline-none">
+                            <option value="">Primero elija grupo</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1 text-center">Estado de Asistencia</label>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="setAttendance(1)" id="btn-att-1" class="flex-1 py-2 rounded-lg border-2 border-blue-600 bg-blue-50 text-blue-700 font-bold text-sm">Presente</button>
+                        <button type="button" onclick="setAttendance(0)" id="btn-att-0" class="flex-1 py-2 rounded-lg border-2 border-transparent bg-slate-100 text-slate-500 font-bold text-sm">Ausente</button>
+                        <input type="hidden" id="s-attendance" value="1">
+                    </div>
+                </div>
+
+                <div id="session-data-fields" class="space-y-6">
+                    <div class="p-5 bg-blue-50 rounded-2xl border border-blue-100 space-y-6">
+                        <h4 class="text-xs font-bold text-blue-700 uppercase flex items-center gap-2 border-b border-blue-200 pb-2">
+                            <i data-lucide="smile" class="w-4 h-4"></i> Bienestar (Escala 1-5)
+                        </h4>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-8">
+                            <div class="space-y-2">
+                                <div class="flex justify-between items-center">
+                                    <label class="text-[10px] font-bold text-slate-600 uppercase">Sueño</label>
+                                    <span id="val-sleep" class="text-xs font-bold bg-blue-600 text-white w-6 h-6 flex items-center justify-center rounded-full">3</span>
+                                </div>
+                                <input type="range" id="s-well-sleep" min="1" max="5" value="3" oninput="updateRangeVal('sleep', this.value)" class="w-full h-2 bg-blue-200 rounded-lg appearance-none">
+                            </div>
+                            <div class="space-y-2">
+                                <div class="flex justify-between items-center">
+                                    <label class="text-[10px] font-bold text-slate-600 uppercase">Ánimo</label>
+                                    <span id="val-mood" class="text-xs font-bold bg-blue-600 text-white w-6 h-6 flex items-center justify-center rounded-full">3</span>
+                                </div>
+                                <input type="range" id="s-well-mood" min="1" max="5" value="3" oninput="updateRangeVal('mood', this.value)" class="w-full h-2 bg-blue-200 rounded-lg appearance-none">
+                            </div>
+                            <div class="space-y-2">
+                                <div class="flex justify-between items-center">
+                                    <label class="text-[10px] font-bold text-slate-600 uppercase">Energía</label>
+                                    <span id="val-energy" class="text-xs font-bold bg-blue-600 text-white w-6 h-6 flex items-center justify-center rounded-full">3</span>
+                                </div>
+                                <input type="range" id="s-well-energy" min="1" max="5" value="3" oninput="updateRangeVal('energy', this.value)" class="w-full h-2 bg-blue-200 rounded-lg appearance-none">
+                            </div>
+                            <div class="space-y-2">
+                                <div class="flex justify-between items-center">
+                                    <label class="text-[10px] font-bold text-slate-600 uppercase">Dolor</label>
+                                    <span id="val-pain" class="text-xs font-bold bg-blue-600 text-white w-6 h-6 flex items-center justify-center rounded-full">3</span>
+                                </div>
+                                <input type="range" id="s-well-pain" min="1" max="5" value="3" oninput="updateRangeVal('pain', this.value)" class="w-full h-2 bg-blue-200 rounded-lg appearance-none">
+                            </div>
+                        </div>
+                        <div class="scale-legend px-1">
+                            <span class="text-red-500">1: Muy Mal</span>
+                            <span class="text-slate-400">3: Normal</span>
+                            <span class="text-green-600">5: Excelente</span>
+                        </div>
+                    </div>
+
+                    <div class="p-5 bg-orange-50 rounded-2xl border border-orange-100">
+                        <h4 class="text-xs font-bold text-orange-700 uppercase mb-4 flex items-center gap-2">
+                            <i data-lucide="zap" class="w-4 h-4"></i> Carga Percibida (RPE 0-10)
+                        </h4>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="space-y-1">
+                                <label class="text-[10px] font-bold text-slate-600 uppercase">Esfuerzo</label>
+                                <input id="s-rpe" type="number" min="0" max="10" value="5" class="w-full border-2 border-slate-200 rounded-xl p-2 font-bold focus:border-orange-500 outline-none">
+                            </div>
+                            <div class="space-y-1">
+                                <label class="text-[10px] font-bold text-slate-600 uppercase">Minutos</label>
+                                <input id="s-duration" type="number" value="60" class="w-full border-2 border-slate-200 rounded-xl p-2 font-bold focus:border-orange-500 outline-none">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full bg-slate-900 text-white py-4 rounded-xl font-bold hover:bg-black transition-all shadow-lg">
+                    Guardar Registro
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Otros Modales -->
+    <div id="group-modal" class="modal fixed inset-0 bg-black/60 items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-sm w-full p-6">
+            <h3 class="text-xl font-bold mb-4">Nuevo Grupo</h3>
+            <form id="group-form" class="space-y-4">
+                <input required id="g-name" placeholder="Ej: Mañana, Avanzado, etc." class="w-full border rounded-lg p-3" type="text">
+                <button type="submit" class="w-full bg-blue-600 text-white py-3 rounded-lg font-bold">Crear Grupo</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="user-modal" class="modal fixed inset-0 bg-black/60 items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6">
+            <h3 class="text-xl font-bold mb-4">Añadir Alumno</h3>
+            <form id="user-form" class="space-y-4">
+                <input required id="u-name" placeholder="Nombre completo" class="w-full border rounded-lg p-3 text-sm" type="text">
+                <select id="u-group-select" class="w-full border rounded-lg p-3 text-sm"></select>
+                <button type="submit" class="w-full bg-blue-600 text-white py-3 rounded-lg font-bold">Registrar Alumno</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        let groups = JSON.parse(localStorage.getItem('silver_groups_v3')) || [{id: '1', name: 'General'}];
+        let users = JSON.parse(localStorage.getItem('silver_users_v3')) || [];
+        let sessions = JSON.parse(localStorage.getItem('silver_sessions_v3')) || [];
+        let mainChart = null;
+
+        function save() {
+            localStorage.setItem('silver_groups_v3', JSON.stringify(groups));
+            localStorage.setItem('silver_users_v3', JSON.stringify(users));
+            localStorage.setItem('silver_sessions_v3', JSON.stringify(sessions));
+            
+            const f = document.getElementById('global-group-filter');
+            const val = f.value;
+            f.innerHTML = '<option value="all">Ver Todos los Grupos</option>' + groups.map(g => `<option value="${g.id}" ${val === g.id ? 'selected' : ''}>${g.name}</option>`).join('');
+        }
+
+        function setAttendance(val) {
+            document.getElementById('s-attendance').value = val;
+            const btn1 = document.getElementById('btn-att-1');
+            const btn0 = document.getElementById('btn-att-0');
+            const fields = document.getElementById('session-data-fields');
+            
+            if(val === 1) {
+                btn1.classList.replace('border-transparent', 'border-blue-600');
+                btn1.classList.replace('bg-slate-100', 'bg-blue-50');
+                btn1.classList.replace('text-slate-500', 'text-blue-700');
+                btn0.classList.add('border-transparent', 'bg-slate-100', 'text-slate-500');
+                btn0.classList.remove('border-red-600', 'bg-red-50', 'text-red-700');
+                fields.style.opacity = "1";
+                fields.style.pointerEvents = "auto";
+            } else {
+                btn0.classList.replace('border-transparent', 'border-red-600');
+                btn0.classList.replace('bg-slate-100', 'bg-red-50');
+                btn0.classList.replace('text-slate-500', 'text-red-700');
+                btn1.classList.add('border-transparent', 'bg-slate-100', 'text-slate-500');
+                btn1.classList.remove('border-blue-600', 'bg-blue-50', 'text-blue-700');
+                fields.style.opacity = "0.3";
+                fields.style.pointerEvents = "none";
+            }
+        }
+
+        // --- DINAMISMO EN REGISTRO ---
+        function openSessionModal() {
+            const groupSelect = document.getElementById('s-group-select');
+            groupSelect.innerHTML = '<option value="">Seleccione grupo...</option>' + 
+                groups.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
+            
+            // Limpiar lista de alumnos
+            document.getElementById('s-user').innerHTML = '<option value="">Primero elija grupo</option>';
+            setAttendance(1);
+            toggleModal('session-modal', true);
+        }
+
+        function filterSessionUsersByGroup(groupId) {
+            const userSelect = document.getElementById('s-user');
+            if (!groupId) {
+                userSelect.innerHTML = '<option value="">Primero elija grupo</option>';
+                return;
+            }
+            const filtered = users.filter(u => u.groupId === groupId);
+            userSelect.innerHTML = filtered.length 
+                ? filtered.map(u => `<option value="${u.id}">${u.name}</option>`).join('') 
+                : '<option disabled>Sin alumnos en este grupo</option>';
+        }
+
+        function processImport() {
+            const text = document.getElementById('import-text').value;
+            if (!text.trim()) return;
+            const lines = text.split('\n');
+            lines.forEach(line => {
+                let [userName, groupName] = line.split(',').map(s => s.trim());
+                if (!userName) return;
+                let groupId = '1';
+                if (groupName) {
+                    let exG = groups.find(g => g.name.toLowerCase() === groupName.toLowerCase());
+                    if (exG) groupId = exG.id;
+                    else {
+                        groupId = Date.now().toString() + Math.random();
+                        groups.push({ id: groupId, name: groupName });
+                    }
+                }
+                users.push({ id: Date.now().toString() + Math.random(), name: userName, groupId });
+            });
+            document.getElementById('import-text').value = '';
+            toggleModal('import-modal', false);
+            renderData();
+        }
+
+        function updateRangeVal(key, val) {
+            document.getElementById(`val-${key}`).innerText = val;
+        }
+
+        function getFilteredContext() {
+            const currentGroupId = document.getElementById('global-group-filter').value;
+            let filteredUsers = users;
+            if (currentGroupId !== 'all') filteredUsers = users.filter(u => u.groupId === currentGroupId);
+            const userIds = filteredUsers.map(u => u.id);
+            const filteredSessions = sessions.filter(s => userIds.includes(s.userId));
+            return { filteredUsers, filteredSessions, currentGroupId };
+        }
+
+        function calculateMetrics(userId) {
+            const uSess = sessions.filter(s => s.userId === userId && s.attendance == 1).sort((a,b) => new Date(b.date) - new Date(a.date));
+            const totalLoad = uSess.slice(0, 7).reduce((acc, s) => acc + (s.rpe * s.duration), 0);
+            const totalAtt = sessions.filter(s => s.userId === userId).length;
+            const attendance = totalAtt > 0 ? (uSess.length / totalAtt * 100) : 0;
+            const avgW = uSess.length ? (uSess.reduce((acc, s) => acc + (s.wSleep+s.wMood+s.wEnergy+s.wPain)/4, 0) / uSess.length) : 0;
+            const lastS = uSess[0];
+            const ifp = (lastS && avgW > 0) ? (lastS.rpe / ((lastS.wSleep+lastS.wMood+lastS.wEnergy+lastS.wPain)/4)) : 0;
+            let risk = 'low';
+            if (ifp > 3.0 || totalLoad > 2200) risk = 'high';
+            else if (ifp > 2.2 || totalLoad > 1600) risk = 'medium';
+            return { attendance, avgWellbeing: avgW, totalLoad, ifp, risk };
+        }
+
+        function switchView(viewId) {
+            document.querySelectorAll('.view-content').forEach(v => v.classList.add('hidden'));
+            document.getElementById(`view-${viewId}`).classList.remove('hidden');
+            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('bg-blue-600'));
+            document.getElementById(`btn-${viewId}`).classList.add('bg-blue-600');
+            renderData();
+        }
+
+        function toggleModal(id, show) {
+            document.getElementById(id).classList.toggle('active', show);
+            if(show && id === 'user-modal') {
+                const currentGroupId = document.getElementById('global-group-filter').value;
+                document.getElementById('u-group-select').innerHTML = groups.map(g => `<option value="${g.id}" ${g.id === currentGroupId ? 'selected' : ''}>${g.name}</option>`).join('');
+            }
+        }
+
+        function renderData() {
+            save();
+            const { filteredUsers, filteredSessions } = getFilteredContext();
+            document.getElementById('stat-users').innerText = filteredUsers.length;
+            const avgA = filteredUsers.length ? (filteredUsers.reduce((acc, u) => acc + calculateMetrics(u.id).attendance, 0) / filteredUsers.length).toFixed(0) : 0;
+            document.getElementById('stat-attendance').innerText = avgA + '%';
+            const avgW = filteredUsers.length ? (filteredUsers.reduce((acc, u) => acc + calculateMetrics(u.id).avgWellbeing, 0) / filteredUsers.length).toFixed(1) : '0.0';
+            document.getElementById('stat-wellbeing').innerText = avgW;
+            document.getElementById('stat-risk').innerText = filteredUsers.filter(u => calculateMetrics(u.id).risk === 'high').length;
+            renderLists(filteredUsers, filteredSessions);
+            lucide.createIcons();
+        }
+
+        function renderLists(usersF, sessF) {
+            document.getElementById('groups-list').innerHTML = groups.map(g => `
+                <div class="bg-white border p-6 rounded-2xl shadow-sm hover:shadow-md transition-shadow">
+                    <h4 class="font-bold text-slate-800 text-lg">${g.name}</h4>
+                    <p class="text-xs text-slate-500 mb-4">${users.filter(u => u.groupId === g.id).length} alumnos registrados</p>
+                    <div class="flex gap-2">
+                        <button onclick="deleteGroup('${g.id}')" class="text-red-400 text-[10px] font-bold hover:text-red-600 uppercase">Eliminar</button>
+                    </div>
+                </div>
+            `).join('');
+
+            document.getElementById('users-table-body').innerHTML = usersF.map(u => `
+                <tr class="border-b">
+                    <td class="px-6 py-4 font-bold text-slate-700">${u.name}</td>
+                    <td class="px-6 py-4"><span class="text-xs font-bold px-3 py-1 bg-slate-100 rounded-full">${groups.find(g => g.id === u.groupId)?.name || '-'}</span></td>
+                    <td class="px-6 py-4 text-right"><button onclick="deleteUser('${u.id}')" class="text-slate-300 hover:text-red-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td>
+                </tr>
+            `).join('');
+
+            document.getElementById('sessions-table-body').innerHTML = sessF.sort((a,b) => new Date(b.date) - new Date(a.date)).map(s => {
+                const u = users.find(user => user.id === s.userId);
+                const g = groups.find(gr => gr.id === u?.groupId);
+                const wA = (s.wSleep+s.wMood+s.wEnergy+s.wPain)/4;
+                return `
+                    <tr class="hover:bg-slate-50 text-xs">
+                        <td class="px-6 py-4 font-mono text-slate-400">${s.date}</td>
+                        <td class="px-6 py-4 font-semibold">${u ? u.name : 'Eliminado'}</td>
+                        <td class="px-6 py-4 text-slate-500">${g ? g.name : '-'}</td>
+                        <td class="px-6 py-4 font-bold">${s.attendance == 1 ? wA.toFixed(1) : '-'}</td>
+                        <td class="px-6 py-4 text-center font-bold text-orange-600">${s.attendance == 1 ? s.rpe : '-'}</td>
+                        <td class="px-6 py-4 text-right font-mono font-bold">${s.attendance == 1 ? (s.rpe * s.duration) : '<span class="text-[9px] bg-slate-100 px-2 py-0.5 rounded">AUSENTE</span>'}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            const alerts = usersF.map(u => ({...u, m: calculateMetrics(u.id)})).filter(u => u.m.risk !== 'low');
+            document.getElementById('risk-list').innerHTML = alerts.length ? alerts.map(r => `
+                <div class="p-4 rounded-xl border-l-4 ${r.m.risk === 'high' ? 'bg-red-50 border-red-500' : 'bg-yellow-50 border-yellow-500'} flex justify-between items-center">
+                    <div>
+                        <p class="font-bold text-slate-800">${r.name}</p>
+                        <p class="text-[10px] text-slate-500 font-bold uppercase">${groups.find(g=>g.id===r.groupId)?.name} | IFP: ${r.m.ifp.toFixed(2)}</p>
+                    </div>
+                    <span class="text-[10px] font-black uppercase ${r.m.risk === 'high' ? 'text-red-600' : 'text-yellow-700'}">${r.m.risk}</span>
+                </div>
+            `).join('') : '<div class="p-8 text-center text-slate-400 text-sm italic">Sin alertas en este contexto.</div>';
+
+            renderChart(sessF);
+        }
+
+        function renderChart(sessF) {
+            const ctx = document.getElementById('chartComparison').getContext('2d');
+            const days = Array.from({length: 7}, (_, i) => {
+                const d = new Date(); d.setDate(d.getDate() - (6-i)); return d.toISOString().split('T')[0];
+            });
+            const loads = days.map(d => {
+                const ds = sessF.filter(s => s.date === d && s.attendance == 1);
+                return ds.length ? ds.reduce((a,b) => a + (b.rpe * b.duration), 0) / ds.length : 0;
+            });
+            if (mainChart) mainChart.destroy();
+            mainChart = new Chart(ctx, {
+                type: 'bar',
+                data: { 
+                    labels: days.map(d => d.split('-').reverse().slice(0,2).join('/')), 
+                    datasets: [{ label: 'Carga Media', data: loads, backgroundColor: '#3b82f6', borderRadius: 4 }] 
+                },
+                options: { 
+                    responsive: true, maintainAspectRatio: false, 
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
+                }
+            });
+        }
+
+        document.getElementById('session-form').onsubmit = (e) => {
+            e.preventDefault();
+            const att = parseInt(document.getElementById('s-attendance').value);
+            sessions.push({
+                id: Date.now().toString(),
+                userId: document.getElementById('s-user').value,
+                attendance: att,
+                wSleep: att ? parseInt(document.getElementById('s-well-sleep').value) : 3,
+                wMood: att ? parseInt(document.getElementById('s-well-mood').value) : 3,
+                wEnergy: att ? parseInt(document.getElementById('s-well-energy').value) : 3,
+                wPain: att ? parseInt(document.getElementById('s-well-pain').value) : 3,
+                rpe: att ? parseInt(document.getElementById('s-rpe').value) : 0,
+                duration: att ? parseInt(document.getElementById('s-duration').value) : 0,
+                date: new Date().toISOString().split('T')[0]
+            });
+            toggleModal('session-modal', false); renderData();
+        };
+
+        document.getElementById('group-form').onsubmit = (e) => {
+            e.preventDefault(); groups.push({id: Date.now().toString(), name: document.getElementById('g-name').value});
+            toggleModal('group-modal', false); renderData();
+        };
+
+        document.getElementById('user-form').onsubmit = (e) => {
+            e.preventDefault(); users.push({id: Date.now().toString(), name: document.getElementById('u-name').value, groupId: document.getElementById('u-group-select').value});
+            toggleModal('user-modal', false); renderData();
+        };
+
+        function deleteUser(id) { if(confirm('¿Eliminar alumno?')) { users = users.filter(u => u.id !== id); renderData(); } }
+        function deleteGroup(id) { if(confirm('¿Eliminar grupo y sus alumnos?')) { groups = groups.filter(g => g.id !== id); users = users.filter(u => u.groupId !== id); renderData(); } }
+
+        window.onload = () => {
+            document.getElementById('current-date').innerText = new Date().toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).toUpperCase();
+            renderData();
+        };
+    </script>
+</body>
+</html>
